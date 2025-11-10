@@ -68,6 +68,8 @@ class FilingParser:
         parser = FilingParser._detect_parser(html_content)
         soup = BeautifulSoup(html_content, parser)
         text = soup.get_text()
+        text = re.sub('\s{2,}', ' ', text)  # Normalize whitespace
+        text = re.sub('\n{2,}', '\n', text)  # Replace multiple newlines with a single newline
 
         sections = []
 
@@ -135,7 +137,7 @@ class FilingParser:
             "company", "inc.", "llc", "ltd", "limited", "incorporated",
             "new york", "nasdaq", "exchange", "federal", "department",
             "united states", "internal revenue", "financial accounting",
-            "table of contents", "form 10", "part i"
+            "table of contents", "form 10", "part i", "board of directors", "executive director", "director"
         ]
 
         def is_likely_person_name(name: str) -> bool:
@@ -332,14 +334,15 @@ class FilingParser:
         parser = FilingParser._detect_parser(html_content)
         soup = BeautifulSoup(html_content, parser)
         text = soup.get_text()
-
+        text = re.sub('\s{2,}', ' ', text)  # Normalize whitespace
+        text = re.sub('\n{2,}', '\n', text)  # Replace multiple newlines with a single newline
         sections = []
 
         # Enhanced patterns for biographical sections (from CLAUDE2.md)
         bio_patterns = [
             (r'Item\s+10\.?\s+Directors[,\s]+Executive Officers', 'Item 10: Directors & Officers'),
             (r'(?:BOARD OF DIRECTORS|DIRECTORS AND EXECUTIVE OFFICERS)', 'Directors & Officers'),
-            (r'(?:EXECUTIVE OFFICERS?|MANAGEMENT TEAM)', 'Executive Officers'),
+            (r'(?:EXECUTIVE OFFICERS|MANAGEMENT TEAM)', 'Executive Officers'),
             (r'(?:BIOGRAPHICAL?\s+INFORMATION|BIOGRAPHIES)', 'Biographies'),
             (r'(?:PROPOSAL\s+\d+[\s\-]+ELECTION OF DIRECTORS)', 'Election of Directors'),
             (r'(?:NOMINEES FOR DIRECTOR|DIRECTOR NOMINEES)', 'Director Nominees'),
@@ -457,3 +460,31 @@ class FilingParser:
 
         # Fallback to original pattern-based extraction
         return FilingParser.extract_individual_bios(bio_section_text)
+    @staticmethod
+    def find_bu_sections(text):
+        """Find sections related to Boston University in the filing text.
+        Args:
+            text: Cleaned text from filing
+        Returns:
+            List of dictionaries (section_name, content)
+        """
+        bu_patterns = [
+            (r'\bBoston\s*University\b', 'Boston University Mention'),
+            # (r'\s+BU\s+', 'BU Mention'),
+            (r'\bBoston\s*Univ\.?\b', 'Boston Univ. Mention')
+        ]
+        sections = []
+        for pattern, section_name in bu_patterns:
+            matches = list(re.finditer(pattern, text, re.IGNORECASE))
+            for match in matches:
+                start = max(0, match.start() - 2000)  # Get some context before the match
+                end = min(len(text), match.end() + 2000)  # And after
+                print(start, end)
+                content = text[start:end].strip()
+                sections.append({
+                    'section_name': section_name,
+                    'content': content,
+                    'start_position': start
+                })
+                # print('found BU section:', content) 
+        return sections
